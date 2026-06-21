@@ -1,23 +1,30 @@
-# usbliter8-patchfinder
+# usbliter8-kernel-patchfinder
 
-arm64e kernelcache and iBoot patchfinder for A12/A13 jailbreak research, built on top of the [usbliter8](https://github.com/prdgmshift/usbliter8) BootROM exploit.
+arm64e kernelcache patchfinder for A12/A13 jailbreak research, built for use with the [usbliter8](https://github.com/prdgmshift/usbliter8) BootROM exploit.
 
-Finds 20 kernel patch targets automatically in ~6 seconds with zero hardcoded offsets. Tested on iOS 17.0 and iOS 27.0 beta kernelcaches for iPhone 11 (A13/T8030).
+Finds 20 kernel patch targets automatically in ~6 seconds with zero hardcoded offsets. Tested on 14 kernelcaches across all A12/A13 devices, iOS 17.0 through 27.0 beta — 100% success rate.
 
-## Tools
-
-### kernel_patchfinder.py
-
-Full arm64e kernelcache patchfinder. Builds VA-aware ADRP index + BL index for O(1) lookups, finds `_panic` via caller analysis, then locates all patch targets through string xrefs, BL histogram heuristics, and raw instruction pattern matching.
+## Usage
 
 ```
 $ python3 kernel_patchfinder.py kernelcache.raw
 
-iOS 17.0: 20 targets found in 5.4s
-iOS 27.0: 20 targets found in 7.8s
+=== Kernel Patchfinder (52.7 MB) ===
+  ADRP index: 479744 entries (2.1s)
+  BL index: 405464 entries (2.0s)
+  _panic @ 0x1454ED0 (12816 callers)
+
+  FOUND: 20 targets
+  PE_i_can_has_debugger            0xFFFFFFF008433BF8
+  AMFIIsCDHashInTrustCache         0xFFFFFFF008EF17DC
+  bsd_init                         0xFFFFFFF008141E60
+  vm_map_protect_func              0xFFFFFFF007E155B0
+  vm_fault_enter                   0xFFFFFFF0083148E0
+  task_for_pid                     0xFFFFFFF008190220
+  ...
 ```
 
-**Targets found:**
+## Targets
 
 | Target | Method |
 |--------|--------|
@@ -28,64 +35,55 @@ iOS 27.0: 20 targets found in 7.8s
 | load_dylinker | String xref: "/usr/lib/dyld" |
 | imageboot | String xref: "imageboot_needed" |
 | cs_enforcement | String xref: "cs_enforcement_disable" |
-| get_task_allow | String xref |
-| developer_mode | String xref |
+| get_task_allow | String xref: "get-task-allow" |
+| developer_mode | String xref: "developer-mode" |
 | task_for_pid | String xref: "proc_ro_ref_task" |
-| vm_map_protect | String xref: "vm_map_protect(" panic string |
+| vm_map_protect | String xref: "vm_map_protect(" panic |
 | vm_fault_enter | Instruction pattern: LDR [X,#0x20/#0x28] + TBZ #3 + MOV #0 + B |
 | apfs_mount | String xref: "apfs_vfsop_mount" |
 | apfs_graft | String xref |
 | nvram_verify | String xref: "nvram-proxy-data" |
 | mac_policy | BL frequency heuristic + page string check |
 | dounmount | BL caller count heuristic |
-| launch_constraints | String xref: "com.apple.private.amfi.can-execute-cdhash" |
+| launch_constraints | String xref: entitlement string |
 | debug_enabled_init | String xref: "debug-enabled" |
 | _panic | Most-called function with "@%s:%d" format strings |
 
-### iboot_patcher.py
+## Architecture
 
-Patches decrypted iBoot binaries for A13. Automatically finds and patches:
+1. **ADRP index** — VA-aware page-to-offset map for O(1) string xref lookups
+2. **BL index** — target-to-callers map for function identification by caller count
+3. **String xref finder** — ADRP+ADD pair resolution across MH_FILESET segments
+4. **Instruction patterns** — raw ARM64 encoding matches for targets without string anchors (vm_fault_enter cs_bypass gate, AMFI trustcache body shape)
+5. **BL histogram** — PE_i_can_has_debugger found by: ADRP x8 start + LDR w,[x8] + 50-300 callers
 
-- **image4 callback bypass** — NOP b.ne + MOV X0, #0 (disables signature verification)
-- **CTRR lockdown skip** — NOPs MSR to CTRR_CTL_EL2 and CTRR_LOCK_EL2 (keeps kernel text writable)
-- **Boot-args override** — Redirects ADRP+ADD to custom boot-args string
+Handles BTI c prefix (iOS 17+), PACIBSP prologues, RETAB epilogues, MH_FILESET kernelcaches.
+
+## Pre-computed offsets
+
+The `kernelcaches/` directory contains pre-computed offsets for all A12/A13 devices:
 
 ```
-$ python3 iboot_patcher.py iboot.raw iboot_patched.raw --mode ibec
-
-=== iBoot Patcher (mode=ibec, base=0x870000000) ===
-  image4 callback bypass: 2 patches
-  CTRR lockdown NOP: 3 patches
-  boot-args redirect: 9 patches
-  14 patches applied
+kernelcaches/
+├── 17.0/README.md          — iPhone 11 (1 device)
+├── 18.7.9/README.md        — iPhone XR / XS / XS Max (2 devices)
+├── 26.5/README.md          — all A12/A13 iPhones + iPads (6 devices)
+└── 27.0-beta/README.md     — A13 iPhones + iPads (5 devices)
 ```
 
-### orchestrator.py
-
-Unified Mac-side tool for the usbliter8 exploit workflow:
-
-- `monitor` — Watch RP2350 serial port for exploit status
-- `info` / `test` — Device identification and handler verification
-- `read` / `write` / `dump` — Arbitrary memory access on PWND device
-- `boot` — Load raw iBoot/PongoOS image
-- `pongo` — PongoOS command shell with KPF/ramdisk upload
-
-### dfu_probe.py
-
-USB DFU research probe for Apple devices. Enumerates descriptors, sweeps bRequest/wValue, measures timing.
+14 kernelcaches, 20 targets each, 280 offsets total.
 
 ## Requirements
 
 ```
-pip install capstone pyusb pyserial
-brew install libusb  # for pyusb backend
+pip install capstone
 ```
 
-## Research context
+## Related
 
-This project is part of research into the [usbliter8](https://ps.tc/pages/blog-usbliter8.html) A12/A13 SecureROM exploit disclosed June 18, 2026 by Paradigm Shift. The patchfinder design is inspired by [vphone-cli](https://github.com/MatthewPierson/vphone-cli)'s FirmwarePatcher framework (Capstone-based semantic pattern matching).
-
-Key insight: **CTRR is locked by iBoot, not BootROM.** With usbliter8 providing BootROM code execution, a patched iBoot can skip CTRR lockdown entirely, making kernel text writable and enabling classic NOP-style patches on arm64e.
+- [usbliter8](https://github.com/prdgmshift/usbliter8) — A12/A13 BootROM exploit
+- [usbliter8-iboot-patchfinder](https://github.com/Leeksov/usbliter8-iboot-patchfinder) — iBoot patchfinder (image4 bypass + CTRR NOP)
+- [ida-iboot-loader](https://github.com/Orangera1n/ida-iboot-loader) — IDA loader for iBoot/SecureROM
 
 For research purposes only.
 
