@@ -81,8 +81,10 @@ pip install capstone
 
 ## Related
 
-- [usbliter8](https://github.com/prdgmshift/usbliter8) — A12/A13 BootROM exploit
+- [usbliter8](https://github.com/prdgmshift/usbliter8) — A12/A13 SecureROM exploit by Paradigm Shift
 - [usbliter8-iboot-patchfinder](https://github.com/Leeksov/usbliter8-iboot-patchfinder) — iBoot patchfinder (image4 bypass + CTRR NOP)
+- [usbliter8-txm-patchfinder](https://github.com/Leeksov/usbliter8-txm-patchfinder) — TXM patchfinder (code signing bypass, iOS 27)
+- [usbliter8-sptm-patchfinder](https://github.com/Leeksov/usbliter8-sptm-patchfinder) — SPTM patchfinder (CTRR lockdown bypass)
 - [ida-iboot-loader](https://github.com/Orangera1n/ida-iboot-loader) — IDA loader for iBoot/SecureROM
 
 For research purposes only.
